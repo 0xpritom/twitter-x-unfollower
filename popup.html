@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>X Non-Mutual Unfollower</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="popup.css">
+</head>
+<body>
+    <div class="background-mesh"></div>
+    <div class="container">
+        
+        <div class="header">
+            <div class="logo-wrapper">
+                <img src="icons/icon.png" alt="Logo" class="logo">
+            </div>
+            <h2>Unfollower</h2>
+            <p class="subtitle">Smart Non-Mutual Cleanup</p>
+        </div>
+        
+        <div class="stats-container">
+            <div class="stat-box">
+                <span id="unfollowed-count" class="stat-value">0</span>
+                <label>Unfollowed</label>
+            </div>
+            <div class="divider"></div>
+            <div class="stat-box">
+                <span id="limit-count" class="stat-value">40</span>
+                <label>Batch Limit</label>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="start-btn" class="btn primary">
+                <span class="btn-text">Start Unfollowing</span>
+                <div class="btn-glow"></div>
+            </button>
+            <button id="stop-btn" class="btn danger" disabled>Stop</button>
+        </div>
+        
+        <div class="status-wrapper">
+            <div class="status-indicator" id="status-indicator"></div>
+            <p id="status-message" class="status">Built by - Pritom</p>
+        </div>
+    </div>
+    <script src="popup.js"></script>
+</body>
+</html>
