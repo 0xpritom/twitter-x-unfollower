@@ -24,17 +24,16 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 async function startUnfollowing() {
     console.log("Started Unfollowing Process");
     
-    // Randomize the batch limit between 35 and 45 to look less like a bot
-    let targetLimit = Math.floor(Math.random() * 11) + 35; 
-    
-    while (isRunning && unfollowedCount < targetLimit) {
+    // We run continuously until stopped manually or blocked by Twitter
+    while (isRunning) {
         
         // Find all user cells on the screen
         const userCells = Array.from(document.querySelectorAll('[data-testid="UserCell"]'));
         let actedOnUser = false;
+        let rateLimitDetected = false;
 
         for (const cell of userCells) {
-            if (!isRunning || unfollowedCount >= targetLimit) break;
+            if (!isRunning) break;
 
             // Check if we've already processed this cell
             if (cell.dataset.processed === "true") continue;
@@ -145,10 +144,8 @@ async function startUnfollowing() {
                         const hasErrorToast = toastText.includes("error") || toastText.includes("limit") || toastText.includes("wrong") || toastText.includes("locked");
                         
                         if (buttonStillFollowing || hasErrorToast) {
-                            console.error("Unfollow failed to stick or error detected. Halting completely to protect account.");
-                            chrome.runtime.sendMessage({ action: 'stopped', reason: 'Action blocked by X. Halting to protect account.' });
-                            chrome.storage.local.set({ isRunning: false });
-                            isRunning = false;
+                            console.error("Unfollow failed to stick or error detected. Twitter is blocking actions.");
+                            rateLimitDetected = true;
                             break; // Breaks the inner cell loop
                         }
 
@@ -171,19 +168,24 @@ async function startUnfollowing() {
 
         if (!isRunning) break;
         
-        if (unfollowedCount >= targetLimit) {
-            chrome.runtime.sendMessage({ action: 'paused', reason: `Limit of ${targetLimit} reached. Pausing for 20 minutes...` });
-            console.log(`Limit reached (${targetLimit}). Pausing for 20 minutes...`);
+        if (rateLimitDetected) {
+            // Random pause between 19 and 22 minutes (19 * 60 * 1000 to 22 * 60 * 1000)
+            const pauseDuration = Math.floor(Math.random() * (3 * 60 * 1000)) + (19 * 60 * 1000);
+            const resumeTime = Date.now() + pauseDuration;
             
-            // Wait for 20 minutes (20 * 60 * 1000 milliseconds)
-            await sleep(20 * 60 * 1000); 
+            chrome.storage.local.set({ resumeTime: resumeTime });
+            chrome.runtime.sendMessage({ action: 'paused', resumeTime: resumeTime });
+            console.log(`Rate limit reached. Pausing until ${new Date(resumeTime).toLocaleTimeString()}...`);
+            
+            // Wait until the resume time is reached, checking every second so we can interrupt if stopped
+            while (isRunning && Date.now() < resumeTime) {
+                await sleep(1000); 
+            }
             
             if (!isRunning) break; // Check if stopped during the wait
             
             console.log("Resuming unfollow process...");
-            unfollowedCount = 0; // Reset counter for the next batch
-            targetLimit = Math.floor(Math.random() * 11) + 35; // Generate new random limit for the next batch
-            chrome.runtime.sendMessage({ action: 'updateCount', count: unfollowedCount });
+            chrome.storage.local.remove('resumeTime');
             chrome.runtime.sendMessage({ action: 'resumed', reason: 'Unfollowing in progress...' });
             
             continue; // Continue the loop
@@ -200,7 +202,8 @@ async function startUnfollowing() {
         }
     }
 
-    if (!isRunning && unfollowedCount < targetLimit) {
+    if (!isRunning) {
+        chrome.storage.local.remove('resumeTime');
         chrome.runtime.sendMessage({ action: 'stopped', reason: 'Manually stopped' });
     }
 }
