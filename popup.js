@@ -1,7 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const startBtn = document.getElementById('start-btn');
-    const startBotBtn = document.getElementById('start-bot-btn');
     const stopBtn = document.getElementById('stop-btn');
+    const botToggle = document.getElementById('bot-toggle');
     const statusMsg = document.getElementById('status-message');
     const countSpan = document.getElementById('unfollowed-count');
     const indicator = document.getElementById('status-indicator');
@@ -9,13 +9,17 @@ document.addEventListener('DOMContentLoaded', () => {
     let countdownInterval = null;
 
     // Retrieve the state from local storage when popup opens
-    chrome.storage.local.get(['isRunning', 'currentMode', 'unfollowedCount', 'resumeTime'], (result) => {
+    chrome.storage.local.get(['isRunning', 'botFilterEnabled', 'unfollowedCount', 'resumeTime'], (result) => {
+        if (result.botFilterEnabled !== undefined) {
+            botToggle.checked = result.botFilterEnabled;
+        }
+
         if (result.isRunning) {
             updateUI(true);
             if (result.resumeTime && Date.now() < result.resumeTime) {
                 startCountdown(result.resumeTime);
             } else {
-                statusMsg.textContent = result.currentMode === 'bot' 
+                statusMsg.textContent = result.botFilterEnabled 
                     ? 'Bot cleanup in progress...' 
                     : 'Unfollowing in progress...';
             }
@@ -23,6 +27,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (result.unfollowedCount !== undefined) {
             countSpan.textContent = result.unfollowedCount;
         }
+    });
+
+    // Save toggle preference on change
+    botToggle.addEventListener('change', () => {
+        chrome.storage.local.set({ botFilterEnabled: botToggle.checked });
     });
 
     // Listen for messages from content script
@@ -76,7 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function startProcess(mode) {
+    startBtn.addEventListener('click', async () => {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         
         if (!tab || (!tab.url.includes("twitter.com") && !tab.url.includes("x.com"))) {
@@ -84,25 +93,28 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        const isBotFilter = botToggle.checked;
+
         updateUI(true);
         stopCountdown();
-        statusMsg.textContent = mode === 'bot' ? 'Initializing bot filter...' : 'Initializing...';
+        statusMsg.textContent = isBotFilter ? 'Initializing bot filter...' : 'Initializing...';
         setIndicator('running');
         
-        chrome.storage.local.set({ isRunning: true, currentMode: mode, unfollowedCount: 0 });
+        chrome.storage.local.set({ 
+            isRunning: true, 
+            botFilterEnabled: isBotFilter, 
+            unfollowedCount: 0 
+        });
         countSpan.textContent = '0';
 
-        chrome.tabs.sendMessage(tab.id, { action: "start", mode: mode }, (response) => {
+        chrome.tabs.sendMessage(tab.id, { action: "start", botFilter: isBotFilter }, (response) => {
             if (chrome.runtime.lastError) {
                 statusMsg.textContent = "Please refresh the page and try again.";
                 updateUI(false);
                 chrome.storage.local.set({ isRunning: false });
             }
         });
-    }
-
-    startBtn.addEventListener('click', () => startProcess('non-mutual'));
-    startBotBtn.addEventListener('click', () => startProcess('bot'));
+    });
 
     stopBtn.addEventListener('click', async () => {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -125,8 +137,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateUI(isRunning) {
         startBtn.disabled = isRunning;
-        startBotBtn.disabled = isRunning;
         stopBtn.disabled = !isRunning;
+        botToggle.disabled = isRunning;
         if (isRunning) {
             setIndicator('running');
         } else {

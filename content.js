@@ -1,5 +1,5 @@
 let isRunning = false;
-let currentMode = 'non-mutual'; // 'non-mutual' or 'bot'
+let botFilterEnabled = false;
 let unfollowedCount = 0;
 
 // Listen for messages from the popup
@@ -7,10 +7,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'start') {
         if (!isRunning) {
             isRunning = true;
-            currentMode = request.mode || 'non-mutual';
+            botFilterEnabled = !!request.botFilter;
             unfollowedCount = 0;
             startUnfollowing();
-            sendResponse({ status: 'started', mode: currentMode });
+            sendResponse({ status: 'started', botFilter: botFilterEnabled });
         }
     } else if (request.action === 'stop') {
         isRunning = false;
@@ -209,7 +209,7 @@ async function getFollowerCount(cell) {
 }
 
 async function startUnfollowing() {
-    console.log(`Started Unfollowing Process in [${currentMode.toUpperCase()}] mode`);
+    console.log(`Started Unfollowing Process [Bot Filter: ${botFilterEnabled ? 'ENABLED' : 'DISABLED'}]`);
     
     while (isRunning) {
         const userCells = Array.from(document.querySelectorAll('[data-testid="UserCell"]'));
@@ -236,9 +236,9 @@ async function startUnfollowing() {
             let skipReason = "";
             let actionReason = "";
 
-            if (currentMode === 'bot') {
+            if (botFilterEnabled) {
                 // ============================================
-                // BOT MODE LOGIC:
+                // BOT FILTER ENABLED LOGIC:
                 // 1. If Unverified & < 1000 Followers => Bot! -> Unfollow (even if mutual)
                 // 2. If Unverified & >= 1000 Followers => If mutual: Skip. If non-mutual: Unfollow.
                 // 3. If Verified (Gold/Blue) => If mutual or gold: Skip. If non-mutual: Unfollow.
@@ -270,7 +270,7 @@ async function startUnfollowing() {
                 }
             } else {
                 // ============================================
-                // STANDARD NON-MUTUAL MODE LOGIC:
+                // STANDARD DEFAULT NON-MUTUAL MODE LOGIC:
                 // Unfollow anyone who is not mutual and not gold verified
                 // ============================================
                 if (!isMutual && !isGoldVerified) {
@@ -286,7 +286,7 @@ async function startUnfollowing() {
                                      Array.from(cell.querySelectorAll('[role="button"], button')).find(b => b.textContent.trim() === 'Following');
 
                 if (followingBtn) {
-                    cell.style.border = currentMode === 'bot' && actionReason.includes('bot') ? "2px solid #8b5cf6" : "2px solid #ef4444";
+                    cell.style.border = botFilterEnabled && actionReason.includes('bot') ? "2px solid #8b5cf6" : "2px solid #ef4444";
                     console.log(`Unfollowing: ${actionReason}`);
                     
                     // Delay before clicking button
@@ -364,7 +364,7 @@ async function startUnfollowing() {
             chrome.storage.local.remove('resumeTime');
             chrome.runtime.sendMessage({ 
                 action: 'resumed', 
-                reason: currentMode === 'bot' ? 'Bot cleanup in progress...' : 'Unfollowing in progress...' 
+                reason: botFilterEnabled ? 'Bot cleanup in progress...' : 'Unfollowing in progress...' 
             });
             
             continue;
