@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>X Non-Mutual Unfollower</title>
+    <title>X Non-Mutual & Bot Unfollower</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="popup.css">
 </head>
@@ -14,7 +14,7 @@
                 <img src="icons/icon.png" alt="Logo" class="logo">
             </div>
             <h2>Unfollower</h2>
-            <p class="subtitle">Smart Non-Mutual Cleanup</p>
+            <p class="subtitle">Smart Cleanup & Bot Detector</p>
         </div>
         
         <div class="stats-container">
@@ -32,6 +32,10 @@
         <div class="controls">
             <button id="start-btn" class="btn primary">
                 <span class="btn-text">Start Unfollowing</span>
+                <div class="btn-glow"></div>
+            </button>
+            <button id="start-bot-btn" class="btn secondary">
+                <span class="btn-text">Unverified Bot accounts</span>
                 <div class="btn-glow"></div>
             </button>
             <button id="stop-btn" class="btn danger" disabled>Stop</button>

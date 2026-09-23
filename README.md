@@ -1,36 +1,42 @@
-# Twitter (X) Non-Mutual Unfollower Extension
+# Twitter (X) Non-Mutual & Bot Unfollower Extension
 
-A premium, highly-customized Google Chrome extension designed to cleanly and safely automate the process of removing non-mutual connections on X (formerly Twitter).
+A premium, highly-customized Google Chrome extension designed to cleanly and safely automate the process of removing non-mutual connections and bot accounts on X (formerly Twitter).
 
 ![X Unfollower Logo](icons/icon.png)
 
 ## 🚀 Features
 
-- **Automated Unfollowing**: Automatically scrolls through your "Following" list and removes accounts that do not follow you back.
-- **Smart Anti-Detection System**: Simulates human behavior with randomized batch limits (35-45 per session), randomized click hesitations, and randomized cooldowns (3-8 seconds) to prevent rate limits and bot detection.
-- **Gold Verified Protection**: Built-in SVG detection safely identifies and skips premium Gold-verified organization accounts.
-- **Account Safeguards**: Actively monitors for Twitter error banners (toasts) or blocked actions. If Twitter stops an action, the script instantly halts itself to protect your account.
-- **Auto-Resume**: Automatically pauses for 20 minutes once a batch limit is reached, then seamlessly resumes cleaning your list.
+- **Automated Non-Mutual Cleanup**: Automatically scrolls through your "Following" list and removes accounts that do not follow you back.
+- **Unverified Bot Accounts Cleaner**:
+  - Unfollows **Unverified accounts with fewer than 1,000 followers (< 1,000)** automatically (whether mutual or not).
+  - Skips unverified mutual accounts that have 1,000 or more followers (≥ 1,000).
+  - Unfollows unverified non-mutual accounts with ≥ 1,000 followers.
+  - Safeguards and preserves verified (Blue/Gold/Official) mutual accounts.
+- **Smart Anti-Detection System**: Simulates human behavior with randomized click hesitations and randomized cooldowns (3-8 seconds) to prevent rate limits and bot detection.
+- **Gold & Verified Protection**: Built-in SVG and badge detection safely identifies and skips premium Gold-verified organization accounts and verified accounts.
+- **Account Safeguards**: Actively monitors for Twitter error banners (toasts) or blocked actions. If Twitter stops an action, the script instantly pauses itself to protect your account.
+- **Auto-Resume**: Automatically pauses for ~20 minutes when rate limit or blocks are detected, then seamlessly resumes.
 - **Premium Glassmorphism UI**: Features a beautiful, minimalist, lightweight popup interface with live status indicators and real-time statistic tracking.
 
 ## 📦 Installation
 
-Since this is a custom, privately-developed tool, you will install it via Chrome's Developer Mode:
+Since this is a custom extension, install it via Chrome's Developer Mode:
 
 1. Clone or download this repository to your local machine.
 2. Open Google Chrome and navigate to `chrome://extensions/`
 3. Toggle on **Developer mode** in the top right corner.
 4. Click the **Load unpacked** button.
-5. Select the folder containing this repository (the folder containing the `manifest.json` file).
+5. Select this project directory (`TwitterUnfollower`).
 6. The extension is now installed and ready to use!
 
 ## ⚙️ How to Use
 
 1. Navigate to your [Twitter / X Following page](https://twitter.com/following).
-2. Click the 🧩 puzzle piece icon in your Chrome toolbar and pin the **X Non-Mutual Unfollower** extension for easy access.
-3. Click the extension icon to open the popup interface.
-4. Click **Start Unfollowing**. 
-5. Leave the tab open while the extension scrolls and safely cleans your list in the background.
+2. Click the extension icon to open the popup.
+3. Choose your desired mode:
+   - Click **Start Unfollowing** to remove all standard non-mutual accounts.
+   - Click **Unverified Bot accounts** to target and remove unverified bot accounts (<1000 followers) and non-mutuals.
+4. Click **Stop** at any time to pause or halt the process.
 
 ## 🛠️ Built With
 

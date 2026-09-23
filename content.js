@@ -1,15 +1,16 @@
 let isRunning = false;
+let currentMode = 'non-mutual'; // 'non-mutual' or 'bot'
 let unfollowedCount = 0;
-const LIMIT = 40;
 
 // Listen for messages from the popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'start') {
         if (!isRunning) {
             isRunning = true;
+            currentMode = request.mode || 'non-mutual';
             unfollowedCount = 0;
             startUnfollowing();
-            sendResponse({ status: 'started' });
+            sendResponse({ status: 'started', mode: currentMode });
         }
     } else if (request.action === 'stop') {
         isRunning = false;
@@ -21,13 +22,196 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // Helper to wait
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function startUnfollowing() {
-    console.log("Started Unfollowing Process");
-    
-    // We run continuously until stopped manually or blocked by Twitter
-    while (isRunning) {
+// Helper to inspect React Props / Fiber for user info
+function getReactUserData(element) {
+    if (!element) return null;
+    try {
+        const keys = Object.keys(element);
+        const fiberKey = keys.find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+        const propsKey = keys.find(k => k.startsWith('__reactProps$'));
         
-        // Find all user cells on the screen
+        if (propsKey && element[propsKey]) {
+            const p = element[propsKey];
+            if (p.user) return p.user;
+        }
+        
+        if (fiberKey && element[fiberKey]) {
+            let curr = element[fiberKey];
+            let depth = 0;
+            while (curr && depth < 20) {
+                if (curr.memoizedProps) {
+                    if (curr.memoizedProps.user) return curr.memoizedProps.user;
+                    if (curr.memoizedProps.targetUser) return curr.memoizedProps.targetUser;
+                }
+                if (curr.stateNode && curr.stateNode.props && curr.stateNode.props.user) {
+                    return curr.stateNode.props.user;
+                }
+                curr = curr.return;
+                depth++;
+            }
+        }
+    } catch (e) {
+        // Silently catch in isolated world
+    }
+    return null;
+}
+
+// Check if account has gold verification badge
+function isGoldVerifiedAccount(cell) {
+    const labelledElements = cell.querySelectorAll('[aria-label]');
+    for (const el of labelledElements) {
+        const label = el.getAttribute('aria-label').toLowerCase();
+        if (label.includes('organization') || label.includes('gold checkmark') || label === 'verified organization') {
+            return true;
+        }
+    }
+
+    const svgs = cell.querySelectorAll('svg');
+    for (const svg of svgs) {
+        const svgHtml = svg.outerHTML.toLowerCase();
+        const goldHexes = ['#f4c845', '#df9319', '#f9ca57', '#d8a53b', '#ce9b1f', '#dca932', '#cba543', '#e4b63f', '#edd55b', '#ffad1f'];
+        if (goldHexes.some(hex => svgHtml.includes(hex))) {
+            return true;
+        }
+        
+        const elementsToCheck = [svg, ...Array.from(svg.querySelectorAll('*'))];
+        for (const el of elementsToCheck) {
+            const styles = window.getComputedStyle(el);
+            const colors = [styles.color, styles.fill];
+            for (const c of colors) {
+                if (!c || c === 'none' || c === 'transparent') continue;
+                const match = c.match(/\d+/g);
+                if (match && match.length >= 3) {
+                    const r = parseInt(match[0]);
+                    const g = parseInt(match[1]);
+                    const b = parseInt(match[2]);
+                    if (r > 170 && g > 110 && b < 130 && r >= g && g > b) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// Check if account has any verification badge (Gold, Blue, Govt/Official)
+function isAccountVerified(cell) {
+    if (isGoldVerifiedAccount(cell)) return true;
+
+    // Check for standard verified icon
+    if (cell.querySelector('[data-testid="icon-verified"]')) {
+        return true;
+    }
+
+    // Check aria-labels
+    const labelledElements = cell.querySelectorAll('[aria-label]');
+    for (const el of labelledElements) {
+        const label = el.getAttribute('aria-label').toLowerCase();
+        if (
+            label.includes('verified') || 
+            label.includes('blue checkmark') || 
+            label.includes('official') ||
+            label.includes('government')
+        ) {
+            return true;
+        }
+    }
+
+    // Check SVGs for blue verified checkmark colors
+    const svgs = cell.querySelectorAll('svg');
+    for (const svg of svgs) {
+        const svgHtml = svg.outerHTML.toLowerCase();
+        if (svgHtml.includes('verified') || svgHtml.includes('1d9bf0')) {
+            return true;
+        }
+    }
+
+    // React user check if accessible
+    const userData = getReactUserData(cell);
+    if (userData) {
+        if (userData.is_blue_verified || userData.verified || userData.ext_is_blue_verified || userData.verified_type) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Parse string representation of follower numbers (e.g. "850", "1.2K", "3.5M", "1,200")
+function parseFollowerCount(text) {
+    if (!text && typeof text !== 'number') return null;
+    if (typeof text === 'number') return text;
+    
+    const cleaned = text.replace(/Followers?/i, '').trim().replace(/,/g, '');
+    const match = cleaned.match(/([\d.]+)\s*([KMBkmb])?/);
+    if (!match) return null;
+    
+    const num = parseFloat(match[1]);
+    if (isNaN(num)) return null;
+    
+    const unit = match[2] ? match[2].toUpperCase() : '';
+    if (unit === 'K') return Math.round(num * 1000);
+    if (unit === 'M') return Math.round(num * 1000000);
+    if (unit === 'B') return Math.round(num * 1000000000);
+    return Math.round(num);
+}
+
+// Retrieve follower count for a UserCell
+async function getFollowerCount(cell) {
+    // 1. Try React User Data
+    const userData = getReactUserData(cell);
+    if (userData) {
+        const count = userData.followers_count ?? userData.normal_followers_count ?? userData.legacy?.followers_count;
+        if (count !== undefined && count !== null) {
+            return typeof count === 'number' ? count : parseFollowerCount(String(count));
+        }
+    }
+
+    // 2. Try HoverCard Triggering
+    const userLink = cell.querySelector('a[role="link"][href*="/"]') || cell.querySelector('a[href*="/"]');
+    if (userLink) {
+        userLink.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        userLink.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+
+        await sleep(350);
+
+        let count = null;
+        const candidateLinks = document.querySelectorAll('a[href$="/followers"], a[href$="/verified_followers"], [data-testid="HoverCard"] *');
+        for (const cand of candidateLinks) {
+            const text = cand.innerText || cand.textContent || "";
+            if (/followers?/i.test(text)) {
+                const parsed = parseFollowerCount(text);
+                if (parsed !== null) {
+                    count = parsed;
+                    break;
+                }
+            }
+        }
+
+        userLink.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+        userLink.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+
+        const hoverCard = document.querySelector('[data-testid="HoverCard"]');
+        if (hoverCard) hoverCard.remove();
+
+        if (count !== null) return count;
+    }
+
+    // 3. Check inside cell text as fallback
+    const cellText = cell.innerText || "";
+    const match = cellText.match(/([\d.,]+[KMBkmb]?)\s*Followers?/i);
+    if (match) {
+        return parseFollowerCount(match[1]);
+    }
+
+    return null;
+}
+
+async function startUnfollowing() {
+    console.log(`Started Unfollowing Process in [${currentMode.toUpperCase()}] mode`);
+    
+    while (isRunning) {
         const userCells = Array.from(document.querySelectorAll('[data-testid="UserCell"]'));
         let actedOnUser = false;
         let rateLimitDetected = false;
@@ -35,107 +219,100 @@ async function startUnfollowing() {
         for (const cell of userCells) {
             if (!isRunning) break;
 
-            // Check if we've already processed this cell
             if (cell.dataset.processed === "true") continue;
             
-            // Check if "Follows you" badge exists inside this cell
-            // Usually it's a span or div with text "Follows you"
-            const followsYouBadge = Array.from(cell.querySelectorAll('*')).find(el => el.textContent === 'Follows you');
-            
-            // Wait, an easier way is to just look for the text in the cell's innerText
-            // But checking innerText might be slow or unreliable.
             const textContent = cell.innerText || "";
             const isMutual = textContent.includes("Follows you");
             const isPending = textContent.includes("Pending");
+            const isGoldVerified = isGoldVerifiedAccount(cell);
+            const isVerified = isAccountVerified(cell);
 
-            // Check for gold verified badge
-            let isGoldVerified = false;
-            
-            // 1. Check aria-labels across all elements in the cell
-            const labelledElements = cell.querySelectorAll('[aria-label]');
-            for (const el of labelledElements) {
-                const label = el.getAttribute('aria-label').toLowerCase();
-                if (label.includes('organization') || label.includes('gold checkmark') || label === 'verified organization') {
-                    isGoldVerified = true;
-                    break;
-                }
+            if (isPending) {
+                cell.dataset.processed = "true";
+                continue;
             }
 
-            if (!isGoldVerified) {
-                // 2. Check SVGs for gold hex colors and computed colors (including all child paths)
-                const svgs = cell.querySelectorAll('svg');
-                for (const svg of svgs) {
-                    const svgHtml = svg.outerHTML.toLowerCase();
-                    // Twitter's typical gold badge hex colors and gradients
-                    const goldHexes = ['#f4c845', '#df9319', '#f9ca57', '#d8a53b', '#ce9b1f', '#dca932', '#cba543', '#e4b63f', '#edd55b', '#ffad1f'];
-                    if (goldHexes.some(hex => svgHtml.includes(hex))) {
-                        isGoldVerified = true;
-                        break;
-                    }
-                    
-                    // 3. Check Computed Color and Fill for SVG and ALL its internal elements
-                    const elementsToCheck = [svg, ...Array.from(svg.querySelectorAll('*'))];
-                    for (const el of elementsToCheck) {
-                        const styles = window.getComputedStyle(el);
-                        const colors = [styles.color, styles.fill];
-                        
-                        for (const c of colors) {
-                            if (!c || c === 'none' || c === 'transparent') continue;
-                            const match = c.match(/\d+/g);
-                            if (match && match.length >= 3) {
-                                const r = parseInt(match[0]);
-                                const g = parseInt(match[1]);
-                                const b = parseInt(match[2]);
-                                // Detect gold-like rgb: R is high, B is low, R > G > B
-                                if (r > 170 && g > 110 && b < 130 && r >= g && g > b) {
-                                    isGoldVerified = true;
-                                    break;
-                                }
-                            }
+            let shouldUnfollow = false;
+            let skipReason = "";
+            let actionReason = "";
+
+            if (currentMode === 'bot') {
+                // ============================================
+                // BOT MODE LOGIC:
+                // 1. If Unverified & < 1000 Followers => Bot! -> Unfollow (even if mutual)
+                // 2. If Unverified & >= 1000 Followers => If mutual: Skip. If non-mutual: Unfollow.
+                // 3. If Verified (Gold/Blue) => If mutual or gold: Skip. If non-mutual: Unfollow.
+                // ============================================
+                if (!isVerified) {
+                    const followers = await getFollowerCount(cell);
+                    console.log(`Checking account: Unverified, Followers: ${followers !== null ? followers : 'Unknown'}, Mutual: ${isMutual}`);
+
+                    if (followers !== null && followers < 1000) {
+                        shouldUnfollow = true;
+                        actionReason = `Unverified bot account detected (< 1000 followers: ${followers})`;
+                    } else {
+                        // >= 1000 followers or count not fetched
+                        if (isMutual) {
+                            skipReason = `Unverified account has >= 1000 followers (${followers || '1k+'}) and is mutual`;
+                        } else {
+                            shouldUnfollow = true;
+                            actionReason = `Unverified non-mutual account (${followers || '1k+'} followers)`;
                         }
-                        if (isGoldVerified) break;
                     }
-                    if (isGoldVerified) break;
+                } else {
+                    // Account is verified
+                    if (isMutual || isGoldVerified) {
+                        skipReason = isGoldVerified ? "Gold verified account (Protected)" : "Verified mutual account";
+                    } else {
+                        shouldUnfollow = true;
+                        actionReason = "Verified non-mutual account";
+                    }
+                }
+            } else {
+                // ============================================
+                // STANDARD NON-MUTUAL MODE LOGIC:
+                // Unfollow anyone who is not mutual and not gold verified
+                // ============================================
+                if (!isMutual && !isGoldVerified) {
+                    shouldUnfollow = true;
+                    actionReason = "Non-mutual account";
+                } else {
+                    skipReason = isGoldVerified ? "Gold verified account" : "Mutual follower";
                 }
             }
 
-            if (!isMutual && !isPending && !isGoldVerified) {
-                // Find the unfollow button
-                // It usually has an aria-label containing "Following" or data-testid ending in "-unfollow"
+            if (shouldUnfollow) {
                 const followingBtn = cell.querySelector('[data-testid$="-unfollow"]') || 
                                      Array.from(cell.querySelectorAll('[role="button"], button')).find(b => b.textContent.trim() === 'Following');
 
                 if (followingBtn) {
-                    cell.style.border = "2px solid red"; // Visual feedback for debugging
-                    console.log("Unfollowing non-mutual user.");
-                    // Randomize delay before clicking to simulate human reading/reaction time
+                    cell.style.border = currentMode === 'bot' && actionReason.includes('bot') ? "2px solid #8b5cf6" : "2px solid #ef4444";
+                    console.log(`Unfollowing: ${actionReason}`);
+                    
+                    // Delay before clicking button
                     await sleep(Math.floor(Math.random() * 800) + 500);
                     followingBtn.click();
                     
-                    // Wait a randomized bit for the modal to appear (1s to 2.5s)
+                    // Wait for modal confirmation
                     await sleep(Math.floor(Math.random() * 1500) + 1000);
                     
-                    // Click confirm button on the modal
                     const confirmBtn = document.querySelector('[data-testid="confirmationSheetConfirm"]') ||
                                        Array.from(document.querySelectorAll('[role="button"], button')).find(b => b.textContent.trim() === 'Unfollow');
                     if (confirmBtn) {
                         confirmBtn.click();
                         unfollowedCount++;
                         
-                        // Update popup
                         chrome.runtime.sendMessage({ action: 'updateCount', count: unfollowedCount });
                         
-                        // Mark cell as processed so we don't try again
                         cell.dataset.processed = "true";
                         actedOnUser = true;
                         
-                        // Adding longer, highly randomized delay to prevent aggressive unfollowing (3s to 8s)
+                        // Wait delay to avoid rate limits (3s to 8s)
                         const delay = Math.floor(Math.random() * 5000) + 3000; 
                         console.log(`Unfollowed. Waiting for ${delay}ms...`);
                         await sleep(delay);
 
-                        // Safety check: verify if the unfollow actually worked after the delay
-                        // If it failed, React will have reverted the button back to "Following"
+                        // Verify if unfollow was successful
                         const buttonStillFollowing = cell.querySelector('[data-testid$="-unfollow"]') || 
                                                      Array.from(cell.querySelectorAll('[role="button"], button')).find(b => b.textContent.trim() === 'Following');
                                                      
@@ -146,7 +323,7 @@ async function startUnfollowing() {
                         if (buttonStillFollowing || hasErrorToast) {
                             console.error("Unfollow failed to stick or error detected. Twitter is blocking actions.");
                             rateLimitDetected = true;
-                            break; // Breaks the inner cell loop
+                            break;
                         }
 
                     } else {
@@ -157,10 +334,11 @@ async function startUnfollowing() {
                     cell.dataset.processed = "true";
                 }
             } else {
-                // Mark mutuals, pending, and gold verified as processed too so we don't keep checking them
+                console.log(`Skipping: ${skipReason}`);
                 if (isGoldVerified) {
-                    console.log("Skipping gold verified account.");
-                    cell.style.border = "2px solid gold"; // Visual feedback for skipped gold accounts
+                    cell.style.border = "2px solid #f4c845";
+                } else if (isMutual) {
+                    cell.style.border = "2px solid #10b981";
                 }
                 cell.dataset.processed = "true";
             }
@@ -169,7 +347,6 @@ async function startUnfollowing() {
         if (!isRunning) break;
         
         if (rateLimitDetected) {
-            // Random pause between 19 and 22 minutes (19 * 60 * 1000 to 22 * 60 * 1000)
             const pauseDuration = Math.floor(Math.random() * (3 * 60 * 1000)) + (19 * 60 * 1000);
             const resumeTime = Date.now() + pauseDuration;
             
@@ -177,27 +354,26 @@ async function startUnfollowing() {
             chrome.runtime.sendMessage({ action: 'paused', resumeTime: resumeTime });
             console.log(`Rate limit reached. Pausing until ${new Date(resumeTime).toLocaleTimeString()}...`);
             
-            // Wait until the resume time is reached, checking every second so we can interrupt if stopped
             while (isRunning && Date.now() < resumeTime) {
                 await sleep(1000); 
             }
             
-            if (!isRunning) break; // Check if stopped during the wait
+            if (!isRunning) break;
             
             console.log("Resuming unfollow process...");
             chrome.storage.local.remove('resumeTime');
-            chrome.runtime.sendMessage({ action: 'resumed', reason: 'Unfollowing in progress...' });
+            chrome.runtime.sendMessage({ 
+                action: 'resumed', 
+                reason: currentMode === 'bot' ? 'Bot cleanup in progress...' : 'Unfollowing in progress...' 
+            });
             
-            continue; // Continue the loop
+            continue;
         }
 
-        // If we didn't act on any user in the current view, we should scroll down randomly
+        // If no action was performed on visible users, scroll down
         if (!actedOnUser) {
-            console.log("No non-mutuals found in current view. Scrolling...");
-            // Scroll a random amount between half a screen and a full screen
+            console.log("No targets found in current view. Scrolling...");
             window.scrollBy(0, window.innerHeight * (0.5 + Math.random() * 0.5));
-            
-            // Random delay after scrolling (1.5s to 3s)
             await sleep(Math.floor(Math.random() * 1500) + 1500); 
         }
     }

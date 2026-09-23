@@ -1,6 +1,6 @@
 body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    width: 250px;
+    width: 260px;
     margin: 0;
     padding: 0;
     background-color: #f7f9fa; /* X light mode subtle background */
@@ -34,20 +34,20 @@ body {
     z-index: 1;
     display: flex;
     flex-direction: column;
-    padding: 20px 16px;
+    padding: 18px 16px;
 }
 
 /* Header styling */
 .header {
     text-align: center;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
 }
 
 .logo-wrapper {
     position: relative;
-    width: 48px;
-    height: 48px;
-    margin: 0 auto 10px auto;
+    width: 46px;
+    height: 46px;
+    margin: 0 auto 8px auto;
     border-radius: 14px;
     overflow: hidden;
     display: flex;
@@ -72,8 +72,8 @@ body {
 
 .logo {
     position: relative;
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
     border-radius: 11px;
     object-fit: cover;
     z-index: 1;
@@ -100,12 +100,12 @@ h2 {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: rgba(255, 255, 255, 0.8);
+    background: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(10px);
     border: 1px solid rgba(0, 0, 0, 0.05);
     border-radius: 12px;
-    padding: 12px;
-    margin-bottom: 20px;
+    padding: 10px 12px;
+    margin-bottom: 14px;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
 }
 
@@ -125,7 +125,7 @@ h2 {
 .stat-box label {
     font-size: 9px;
     color: #536471;
-    margin-top: 4px;
+    margin-top: 3px;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     font-weight: 600;
@@ -141,24 +141,27 @@ h2 {
 .controls {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 
 .btn {
     position: relative;
     border: none;
-    padding: 10px;
+    padding: 9px 12px;
     border-radius: 10px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
     overflow: hidden;
     transition: all 0.2s ease;
     width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .btn:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
     transform: none !important;
     box-shadow: none !important;
@@ -180,6 +183,22 @@ h2 {
     transform: translateY(0);
 }
 
+.btn.secondary {
+    background: #1d9bf0;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(29, 155, 240, 0.25);
+}
+
+.btn.secondary:hover:not(:disabled) {
+    background: #1a8cd8;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 15px rgba(29, 155, 240, 0.35);
+}
+
+.btn.secondary:active:not(:disabled) {
+    transform: translateY(0);
+}
+
 .btn.danger {
     background: #ffffff;
     border: 1px solid rgba(244, 33, 46, 0.2);
@@ -194,14 +213,14 @@ h2 {
 
 /* Status area */
 .status-wrapper {
-    margin-top: 16px;
+    margin-top: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     background: #ffffff;
     border: 1px solid rgba(0, 0, 0, 0.03);
-    padding: 8px;
+    padding: 7px 10px;
     border-radius: 8px;
 }
 
@@ -240,6 +259,10 @@ h2 {
     color: #536471;
     margin: 0;
     font-weight: 500;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Watermark */
@@ -247,7 +270,7 @@ h2 {
     text-align: center;
     font-size: 10px;
     color: #8899a6;
-    margin-top: 14px;
+    margin-top: 12px;
     font-weight: 600;
     letter-spacing: 0.5px;
     opacity: 0.8;

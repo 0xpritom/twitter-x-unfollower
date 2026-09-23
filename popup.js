@@ -1,5 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
     const startBtn = document.getElementById('start-btn');
+    const startBotBtn = document.getElementById('start-bot-btn');
     const stopBtn = document.getElementById('stop-btn');
     const statusMsg = document.getElementById('status-message');
     const countSpan = document.getElementById('unfollowed-count');
@@ -8,13 +9,15 @@ document.addEventListener('DOMContentLoaded', () => {
     let countdownInterval = null;
 
     // Retrieve the state from local storage when popup opens
-    chrome.storage.local.get(['isRunning', 'unfollowedCount', 'resumeTime'], (result) => {
+    chrome.storage.local.get(['isRunning', 'currentMode', 'unfollowedCount', 'resumeTime'], (result) => {
         if (result.isRunning) {
             updateUI(true);
             if (result.resumeTime && Date.now() < result.resumeTime) {
                 startCountdown(result.resumeTime);
             } else {
-                statusMsg.textContent = 'Unfollowing in progress...';
+                statusMsg.textContent = result.currentMode === 'bot' 
+                    ? 'Bot cleanup in progress...' 
+                    : 'Unfollowing in progress...';
             }
         }
         if (result.unfollowedCount !== undefined) {
@@ -73,29 +76,33 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    startBtn.addEventListener('click', async () => {
+    async function startProcess(mode) {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         
-        if (!tab.url.includes("twitter.com") && !tab.url.includes("x.com")) {
+        if (!tab || (!tab.url.includes("twitter.com") && !tab.url.includes("x.com"))) {
             statusMsg.textContent = "Please go to X (Twitter) following page.";
             return;
         }
 
         updateUI(true);
         stopCountdown();
-        statusMsg.textContent = 'Initializing...';
+        statusMsg.textContent = mode === 'bot' ? 'Initializing bot filter...' : 'Initializing...';
         setIndicator('running');
         
-        chrome.storage.local.set({ isRunning: true, unfollowedCount: 0 });
+        chrome.storage.local.set({ isRunning: true, currentMode: mode, unfollowedCount: 0 });
         countSpan.textContent = '0';
 
-        chrome.tabs.sendMessage(tab.id, { action: "start" }, (response) => {
+        chrome.tabs.sendMessage(tab.id, { action: "start", mode: mode }, (response) => {
             if (chrome.runtime.lastError) {
                 statusMsg.textContent = "Please refresh the page and try again.";
                 updateUI(false);
+                chrome.storage.local.set({ isRunning: false });
             }
         });
-    });
+    }
+
+    startBtn.addEventListener('click', () => startProcess('non-mutual'));
+    startBotBtn.addEventListener('click', () => startProcess('bot'));
 
     stopBtn.addEventListener('click', async () => {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -111,11 +118,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        chrome.tabs.sendMessage(tab.id, { action: "stop" });
+        if (tab && tab.id) {
+            chrome.tabs.sendMessage(tab.id, { action: "stop" });
+        }
     });
 
     function updateUI(isRunning) {
         startBtn.disabled = isRunning;
+        startBotBtn.disabled = isRunning;
         stopBtn.disabled = !isRunning;
         if (isRunning) {
             setIndicator('running');
