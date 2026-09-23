@@ -22,6 +22,39 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // Helper to wait
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
+// Helper to dispatch mouse / pointer events to trigger Twitter HoverCard
+function triggerHover(element) {
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    
+    const mouseEvents = ['pointerover', 'mouseover', 'pointerenter', 'mouseenter', 'mousemove'];
+    mouseEvents.forEach(eventType => {
+        const event = new MouseEvent(eventType, {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: clientX,
+            clientY: clientY
+        });
+        element.dispatchEvent(event);
+    });
+}
+
+function triggerUnhover(element) {
+    if (!element) return;
+    const mouseEvents = ['mousemove', 'mouseout', 'pointerout', 'mouseleave', 'pointerleave'];
+    mouseEvents.forEach(eventType => {
+        const event = new MouseEvent(eventType, {
+            bubbles: true,
+            cancelable: true,
+            view: window
+        });
+        element.dispatchEvent(event);
+    });
+}
+
 // Helper to inspect React Props / Fiber for user info
 function getReactUserData(element) {
     if (!element) return null;
@@ -157,55 +190,82 @@ function parseFollowerCount(text) {
     return Math.round(num);
 }
 
-// Retrieve follower count for a UserCell
+// Retrieve follower count by hovering over user name/avatar to show HoverCard
 async function getFollowerCount(cell) {
-    // 1. Try React User Data
+    // 1. Try React User Data first for instantaneous check
     const userData = getReactUserData(cell);
     if (userData) {
         const count = userData.followers_count ?? userData.normal_followers_count ?? userData.legacy?.followers_count;
         if (count !== undefined && count !== null) {
-            return typeof count === 'number' ? count : parseFollowerCount(String(count));
+            return {
+                count: typeof count === 'number' ? count : parseFollowerCount(String(count)),
+                isVerifiedInHoverCard: !!(userData.is_blue_verified || userData.verified || userData.ext_is_blue_verified)
+            };
         }
     }
 
-    // 2. Try HoverCard Triggering
-    const userLink = cell.querySelector('a[role="link"][href*="/"]') || cell.querySelector('a[href*="/"]');
-    if (userLink) {
-        userLink.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-        userLink.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    // 2. Trigger HoverCard by hovering over the user's name / handle link
+    const nameLink = cell.querySelector('a[href^="/"][role="link"]') || 
+                     cell.querySelector('[data-testid="User-Name"] a') ||
+                     cell.querySelector('a[href^="/"]');
 
-        await sleep(350);
+    if (nameLink) {
+        triggerHover(nameLink);
 
         let count = null;
-        const candidateLinks = document.querySelectorAll('a[href$="/followers"], a[href$="/verified_followers"], [data-testid="HoverCard"] *');
-        for (const cand of candidateLinks) {
-            const text = cand.innerText || cand.textContent || "";
-            if (/followers?/i.test(text)) {
-                const parsed = parseFollowerCount(text);
-                if (parsed !== null) {
-                    count = parsed;
-                    break;
+        let isVerifiedInHoverCard = false;
+
+        // Poll for the hovercard popup (up to 600ms)
+        for (let attempt = 0; attempt < 4; attempt++) {
+            await sleep(150);
+
+            const hoverCard = document.querySelector('[data-testid="HoverCard"]') || 
+                              document.querySelector('[data-testid="HoverCardContainer"]') ||
+                              document.querySelector('[role="dialog"]') ||
+                              document.querySelector('div[style*="position: fixed"]') ||
+                              document.querySelector('div[style*="position: absolute"]');
+
+            if (hoverCard) {
+                if (hoverCard.querySelector('[data-testid="icon-verified"]') || 
+                    hoverCard.querySelector('[aria-label*="Verified"]') || 
+                    hoverCard.querySelector('[aria-label*="verified"]')) {
+                    isVerifiedInHoverCard = true;
+                }
+
+                const followerCandidates = hoverCard.querySelectorAll('a[href*="/followers"], a[href*="/verified_followers"], *');
+                for (const el of followerCandidates) {
+                    const text = el.innerText || el.textContent || "";
+                    if (/followers?/i.test(text)) {
+                        const parsed = parseFollowerCount(text);
+                        if (parsed !== null) {
+                            count = parsed;
+                            break;
+                        }
+                    }
                 }
             }
+
+            if (count !== null || isVerifiedInHoverCard) break;
         }
 
-        userLink.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
-        userLink.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        // Dismiss hovercard
+        triggerUnhover(nameLink);
+        await sleep(100);
 
-        const hoverCard = document.querySelector('[data-testid="HoverCard"]');
-        if (hoverCard) hoverCard.remove();
+        const hc = document.querySelector('[data-testid="HoverCard"]');
+        if (hc) hc.remove();
 
-        if (count !== null) return count;
+        return { count, isVerifiedInHoverCard };
     }
 
-    // 3. Check inside cell text as fallback
+    // Fallback: search cell innerText for follower pattern
     const cellText = cell.innerText || "";
     const match = cellText.match(/([\d.,]+[KMBkmb]?)\s*Followers?/i);
     if (match) {
-        return parseFollowerCount(match[1]);
+        return { count: parseFollowerCount(match[1]), isVerifiedInHoverCard: false };
     }
 
-    return null;
+    return { count: null, isVerifiedInHoverCard: false };
 }
 
 async function startUnfollowing() {
@@ -236,48 +296,45 @@ async function startUnfollowing() {
             let skipReason = "";
             let actionReason = "";
 
-            if (botFilterEnabled) {
+            if (!isMutual) {
                 // ============================================
-                // BOT FILTER ENABLED LOGIC:
-                // 1. If Unverified & < 1000 Followers => Bot! -> Unfollow (even if mutual)
-                // 2. If Unverified & >= 1000 Followers => If mutual: Skip. If non-mutual: Unfollow.
-                // 3. If Verified (Gold/Blue) => If mutual or gold: Skip. If non-mutual: Unfollow.
+                // 1. NON-MUTUAL ACCOUNTS (They do not follow back):
+                // Directly unfollow as usual, skipping gold-verified
                 // ============================================
-                if (!isVerified) {
-                    const followers = await getFollowerCount(cell);
-                    console.log(`Checking account: Unverified, Followers: ${followers !== null ? followers : 'Unknown'}, Mutual: ${isMutual}`);
-
-                    if (followers !== null && followers < 1000) {
-                        shouldUnfollow = true;
-                        actionReason = `Unverified bot account detected (< 1000 followers: ${followers})`;
-                    } else {
-                        // >= 1000 followers or count not fetched
-                        if (isMutual) {
-                            skipReason = `Unverified account has >= 1000 followers (${followers || '1k+'}) and is mutual`;
-                        } else {
-                            shouldUnfollow = true;
-                            actionReason = `Unverified non-mutual account (${followers || '1k+'} followers)`;
-                        }
-                    }
+                if (!isGoldVerified) {
+                    shouldUnfollow = true;
+                    actionReason = "Non-mutual account (does not follow back)";
                 } else {
-                    // Account is verified
-                    if (isMutual || isGoldVerified) {
-                        skipReason = isGoldVerified ? "Gold verified account (Protected)" : "Verified mutual account";
-                    } else {
-                        shouldUnfollow = true;
-                        actionReason = "Verified non-mutual account";
-                    }
+                    skipReason = "Gold verified account (Protected)";
                 }
             } else {
                 // ============================================
-                // STANDARD DEFAULT NON-MUTUAL MODE LOGIC:
-                // Unfollow anyone who is not mutual and not gold verified
+                // 2. MUTUAL ACCOUNTS (They follow you back):
                 // ============================================
-                if (!isMutual && !isGoldVerified) {
-                    shouldUnfollow = true;
-                    actionReason = "Non-mutual account";
+                if (botFilterEnabled) {
+                    // Bot Filter is ON:
+                    if (!isVerified) {
+                        // Check followers count by hovering over name/handle
+                        console.log("Inspecting unverified mutual account via HoverCard...");
+                        const { count: followers, isVerifiedInHoverCard } = await getFollowerCount(cell);
+                        
+                        if (isVerifiedInHoverCard) {
+                            skipReason = "Verified account found in hovercard (Mutual)";
+                        } else if (followers !== null && followers < 1000) {
+                            // Unverified AND < 1000 Followers => BOT! Unfollow!
+                            shouldUnfollow = true;
+                            actionReason = `Unverified bot account (< 1000 followers: ${followers})`;
+                        } else {
+                            // Unverified with >= 1000 Followers => Keep/Skip
+                            skipReason = `Mutual account with >= 1000 followers (${followers !== null ? followers : '1k+'})`;
+                        }
+                    } else {
+                        // Verified account (Gold / Blue) that follows you => Keep/Skip
+                        skipReason = isGoldVerified ? "Gold verified mutual account" : "Verified mutual account";
+                    }
                 } else {
-                    skipReason = isGoldVerified ? "Gold verified account" : "Mutual follower";
+                    // Bot Filter is OFF: Standard behavior (Keep all mutual followers)
+                    skipReason = "Mutual follower";
                 }
             }
 
@@ -286,7 +343,7 @@ async function startUnfollowing() {
                                      Array.from(cell.querySelectorAll('[role="button"], button')).find(b => b.textContent.trim() === 'Following');
 
                 if (followingBtn) {
-                    cell.style.border = botFilterEnabled && actionReason.includes('bot') ? "2px solid #8b5cf6" : "2px solid #ef4444";
+                    cell.style.border = actionReason.includes('bot') ? "2px solid #8b5cf6" : "2px solid #ef4444";
                     console.log(`Unfollowing: ${actionReason}`);
                     
                     // Delay before clicking button
