@@ -1,22 +1,24 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>X Non-Mutual & Bot Unfollower</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>X Smart Unfollower</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="popup.css">
 </head>
 <body>
     <div class="background-mesh"></div>
     <div class="container">
-        
+
         <div class="header">
             <div class="logo-wrapper">
                 <img src="icons/icon.png" alt="Logo" class="logo">
             </div>
-            <h2>Unfollower</h2>
-            <p class="subtitle">Smart Non-Mutual & Bot Cleanup</p>
+            <h2>X Unfollower</h2>
+            <p class="subtitle">Smart Filter &amp; Protection Cleanup</p>
         </div>
-        
+
         <div class="stats-container">
             <div class="stat-box">
                 <span id="unfollowed-count" class="stat-value">0</span>
@@ -30,27 +32,121 @@
         </div>
 
         <div class="options-container">
-            <label class="toggle-option" for="bot-toggle">
-                <span class="toggle-label">Unverified Bot accounts</span>
+            <div class="section-title">Unfollow Filters</div>
+
+            <!-- 1. Non-Mutuals -->
+            <label class="toggle-option" for="non-mutual-toggle">
+                <div class="option-text">
+                    <span class="toggle-label">Non-Mutuals</span>
+                    <span class="option-hint">Accounts not following you back</span>
+                </div>
                 <div class="switch">
-                    <input type="checkbox" id="bot-toggle">
+                    <input type="checkbox" id="non-mutual-toggle" checked>
                     <span class="slider"></span>
                 </div>
             </label>
+
+            <!-- 2. Unverified Accounts -->
+            <label class="toggle-option" for="unverified-toggle">
+                <div class="option-text">
+                    <span class="toggle-label">Unverified Accounts</span>
+                    <span class="option-hint">Unfollow even if mutual</span>
+                </div>
+                <div class="switch">
+                    <input type="checkbox" id="unverified-toggle">
+                    <span class="slider"></span>
+                </div>
+            </label>
+
+            <!-- 3. Inactive Accounts -->
+            <div class="option-group">
+                <label class="toggle-option" for="inactive-toggle">
+                    <div class="option-text">
+                        <span class="toggle-label">Inactive Accounts</span>
+                        <span class="option-hint">No posts/replies or 0 posts (bg tab)</span>
+                    </div>
+                    <div class="switch">
+                        <input type="checkbox" id="inactive-toggle">
+                        <span class="slider"></span>
+                    </div>
+                </label>
+
+                <div class="sub-control" id="inactive-config">
+                    <span class="sub-label">Inactive days</span>
+                    <div class="inactive-inputs">
+                        <select id="inactive-days-preset" class="compact-select" title="Choose preset or scroll with mouse wheel">
+                            <option value="15">15d</option>
+                            <option value="20">20d</option>
+                            <option value="25" selected>25d</option>
+                            <option value="30">30d</option>
+                            <option value="45">45d</option>
+                            <option value="60">60d</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                        <input type="number" id="inactive-days" class="compact-input" min="1" max="365" value="25" placeholder="25" title="Scroll mouse wheel or type days (1-365)">
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-divider"></div>
+            <div class="section-title">Safety Protection</div>
+
+            <!-- 4. Affiliate Badge Protection -->
+            <label class="toggle-option" for="affiliate-toggle">
+                <div class="option-text">
+                    <span class="toggle-label">Affiliate Badge</span>
+                    <span class="option-hint">Never unfollow affiliated accounts</span>
+                </div>
+                <div class="switch">
+                    <input type="checkbox" id="affiliate-toggle" checked>
+                    <span class="slider"></span>
+                </div>
+            </label>
+
+            <!-- 5. Follower Protection Range -->
+            <div class="option-group">
+                <label class="toggle-option" for="protection-toggle">
+                    <div class="option-text">
+                        <span class="toggle-label">Follower Protection</span>
+                        <span class="option-hint">Protect accounts inside follower range</span>
+                    </div>
+                    <div class="switch">
+                        <input type="checkbox" id="protection-toggle">
+                        <span class="slider"></span>
+                    </div>
+                </label>
+
+                <div class="range-control" id="protection-config">
+                    <div class="range-field">
+                        <label for="min-followers">Min</label>
+                        <input type="number" id="min-followers" class="range-input" min="0" placeholder="e.g. 5000">
+                    </div>
+                    <span class="range-sep">–</span>
+                    <div class="range-field">
+                        <label for="max-followers">Max</label>
+                        <input type="number" id="max-followers" class="range-input" min="0" placeholder="e.g. 200000">
+                    </div>
+                </div>
+                <div class="range-note" id="protection-note">Leave Max empty to protect all ≥ Min</div>
+            </div>
         </div>
 
         <div class="controls">
             <button id="start-btn" class="btn primary">
                 <span class="btn-text">Start Unfollowing</span>
-                <div class="btn-glow"></div>
             </button>
             <button id="stop-btn" class="btn danger" disabled>Stop</button>
         </div>
-        
+
         <div class="status-wrapper">
             <div class="status-indicator" id="status-indicator"></div>
-            <p id="status-message" class="status">Built by - Pritom</p>
+            <p id="status-message" class="status">Ready to start</p>
         </div>
+
+        <footer class="footer-credits">
+            <div class="footer-copy">&copy; 2026 All Rights Reserved by Pritom</div>
+            <div class="footer-meta" id="footer-meta">v2.1 &bull; Last Updated: Dec 02, 2026</div>
+        </footer>
     </div>
     <script src="popup.js"></script>
 </body>

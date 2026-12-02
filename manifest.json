@@ -1,17 +1,24 @@
 {
   "manifest_version": 3,
-  "name": "X Non-Mutual Unfollower",
-  "version": "1.0",
-  "description": "Automatically unfollow non-mutuals on X (Twitter)",
+  "name": "X Smart Unfollower",
+  "version": "2.1",
+  "description": "Smartly unfollow non-mutuals, unverified, or inactive accounts on X (Twitter) with follower protection.",
   "permissions": [
     "activeTab",
     "scripting",
     "storage",
     "tabs"
   ],
+  "host_permissions": [
+    "*://*.twitter.com/*",
+    "*://*.x.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "X Non-Mutual Unfollower",
+    "default_title": "X Smart Unfollower",
     "default_icon": "icons/icon.png"
   },
   "icons": {
