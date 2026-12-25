@@ -45,7 +45,7 @@ Protected accounts are **never unfollowed**, regardless of which unfollow filter
 ### ⚡ Dual-Speed Execution Engine
 - **Fast Mode (`~1.5–2s` per unfollow):** Automatically activates when `Unfollow All` is enabled, or when only DOM-visible filters (`Non-Mutuals`, `Unverified Accounts`, `Affiliate Badge`) are used with both `Inactive Accounts` and `Follower Protection` turned **OFF**. Uses rapid pre-click timing, fast modal polling (`80ms`), and short cooldowns (`1.15–1.5s`).
 - **Safe Mode:** Automatically activates whenever `Inactive Accounts` or `Follower Protection` is **ON**, allowing clean HoverCard inspection and background profile checks without rushing requests.
-- **Rate-Limit Auto-Pause & Resume:** Monitors X error/limit toasts and failed unfollow checks; automatically pauses for ~19–22 minutes with a live countdown timer if X blocks an action, then resumes seamlessly.
+- **Rate-Limit Auto-Pause & Resume:** Monitors X error/limit toasts and failed unfollow checks; automatically pauses for 10 minutes with a live countdown timer if X blocks an action, then resumes seamlessly.
 
 ### 📱 Desktop & Mobile Cross-Device Support
 - **Responsive No-Scroll Popup:** `340px` sleek card layout on desktop that dynamically adapts (`100%` width, larger touch targets) on mobile browsers and narrow screens.

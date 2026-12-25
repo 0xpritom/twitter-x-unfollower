@@ -708,7 +708,7 @@ async function startUnfollowing() {
         if (!isRunning) break;
 
         if (rateLimitDetected) {
-            const pauseDuration = Math.floor(Math.random() * (3 * 60 * 1000)) + (19 * 60 * 1000);
+            const pauseDuration = 10 * 60 * 1000;
             const resumeTime = Date.now() + pauseDuration;
 
             chrome.storage.local.set({ resumeTime });
