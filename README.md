@@ -1,4 +1,4 @@
-# X Smart Unfollower (v2.1)
+# X Smart Unfollower (v2.2)
 
 A smart, fast, and cross-platform Chrome Extension (Manifest V3) built for **X (formerly Twitter)** to cleanly automate unfollowing on your **Following** page using granular target filters, multi-layered safety protections, adaptive speed modes, and a synchronized RGB glassmorphism UI.
 
@@ -19,6 +19,8 @@ Works seamlessly across **Desktop** browsers (Chrome, Edge, Brave) and **Mobile*
 ### 🎯 Unfollow Filters (Toggleable & Combinable)
 Enable one or more target filters depending on your cleanup goal (uses **OR** logic across enabled filters):
 
+0. **Unfollow All** *(Default: OFF)*
+   - Master cleanup toggle: unfollows **everyone** in your Following list (mutuals, verified, and protected accounts alike) at **Fast Mode** speed (`~1.5–2s` per unfollow), overriding individual filters and safety shields while keeping your previous toggle settings intact.
 1. **Non-Mutuals** *(Default: ON)*
    - Automatically targets accounts in your Following list that do not follow you back (no `"Follows you"` indicator).
 2. **Unverified Accounts** *(Default: OFF)*
@@ -41,7 +43,7 @@ Protected accounts are **never unfollowed**, regardless of which unfollow filter
    - Automatically detects and protects Gold-verified official organization accounts.
 
 ### ⚡ Dual-Speed Execution Engine
-- **Fast Mode (`~1.5–2s` per unfollow):** Automatically activates when only DOM-visible filters (`Non-Mutuals`, `Unverified Accounts`, `Affiliate Badge`) are used with both `Inactive Accounts` and `Follower Protection` turned **OFF**. Uses rapid pre-click timing, fast modal polling (`80ms`), and short cooldowns (`1.15–1.5s`).
+- **Fast Mode (`~1.5–2s` per unfollow):** Automatically activates when `Unfollow All` is enabled, or when only DOM-visible filters (`Non-Mutuals`, `Unverified Accounts`, `Affiliate Badge`) are used with both `Inactive Accounts` and `Follower Protection` turned **OFF**. Uses rapid pre-click timing, fast modal polling (`80ms`), and short cooldowns (`1.15–1.5s`).
 - **Safe Mode:** Automatically activates whenever `Inactive Accounts` or `Follower Protection` is **ON**, allowing clean HoverCard inspection and background profile checks without rushing requests.
 - **Rate-Limit Auto-Pause & Resume:** Monitors X error/limit toasts and failed unfollow checks; automatically pauses for ~19–22 minutes with a live countdown timer if X blocks an action, then resumes seamlessly.
 
@@ -62,6 +64,7 @@ While running, processed accounts are highlighted directly on the page for insta
 
 | Border Color | Meaning |
 | :--- | :--- |
+| 🩷 **Magenta (`#ec4899`)** | Unfollowed — `Unfollow All` mode |
 | 🔴 **Red (`#ef4444`)** | Unfollowed — Non-mutual account |
 | 🟠 **Orange (`#f97316`)** | Unfollowed — Unverified account |
 | 🟣 **Purple (`#8b5cf6`)** | Unfollowed — Inactive / 0-post account |
@@ -75,7 +78,7 @@ While running, processed accounts are highlighted directly on the page for insta
 
 1. Clone or download this repository to your local machine:
    ```bash
-   git clone https://github.com/tamim22979/twitter-x-unfollower.git
+   git clone https://github.com/0xpritom/twitter-x-unfollower.git
    ```
 2. Open Chrome (or any Chromium-based desktop/mobile extension browser) and go to `chrome://extensions/`.
 3. Enable **Developer mode** in the top-right corner.
@@ -104,6 +107,6 @@ While running, processed accounts are highlighted directly on the page for insta
 
 ## 📄 Version & Credits
 
-- **Version:** `v2.1`
-- **Last Updated:** December 2, 2026
+- **Version:** `v2.2`
+- **Last Updated:** December 25, 2026
 - **License / Copyright:** © 2026 All Rights Reserved by Pritom

@@ -1,5 +1,6 @@
 let isRunning = false;
 let activeFilters = {
+    unfollowAll: false,
     nonMutual: true,
     unverified: false,
     inactive: false,
@@ -17,6 +18,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         if (!isRunning) {
             isRunning = true;
             activeFilters = {
+                unfollowAll: !!request.filters?.unfollowAll,
                 nonMutual: !!request.filters?.nonMutual,
                 unverified: !!request.filters?.unverified,
                 inactive: !!request.filters?.inactive,
@@ -449,7 +451,7 @@ function isProtectedByFollowerRange(followersCount, minFollowers, maxFollowers) 
 }
 
 function isFastMode() {
-    return !activeFilters.inactive && !activeFilters.protectionEnabled;
+    return activeFilters.unfollowAll || (!activeFilters.inactive && !activeFilters.protectionEnabled);
 }
 
 async function waitForConfirmButton(maxWaitMs = 2000) {
@@ -464,6 +466,9 @@ async function waitForConfirmButton(maxWaitMs = 2000) {
 }
 
 function getSummaryStatusText() {
+    if (activeFilters.unfollowAll) {
+        return 'Fast Running: Unfollow All';
+    }
     const active = [];
     if (activeFilters.nonMutual) active.push('Non-Mutuals');
     if (activeFilters.unverified) active.push('Unverified');
@@ -500,106 +505,112 @@ async function startUnfollowing() {
             let shouldUnfollow = false;
             let skipReason = '';
             let actionReason = '';
-            let actionCategory = ''; // 'nonMutual' | 'unverified' | 'inactive'
+            let actionCategory = ''; // 'unfollowAll' | 'nonMutual' | 'unverified' | 'inactive'
             let prefetchedProfile = null;
 
-            // =====================================================
-            // STEP 1: MASTER SAFETY PROTECTIONS (Never unfollow)
-            // =====================================================
-            if (isGoldVerified) {
-                skipReason = 'Gold verified organization (Protected)';
-            } else if (activeFilters.affiliateProtection && hasAffiliateBadge(cell, handle)) {
-                skipReason = 'Affiliate badge account (Protected)';
-            } else if (activeFilters.protectionEnabled) {
-                sendStatus(handle ? `Checking followers @${handle}...` : 'Checking followers...');
-                const hoverRes = await getFollowerCount(cell, handle, activeFilters.inactive);
-                if (!isRunning) break;
-
-                const { count: followers, isVerifiedInHoverCard, isAffiliatedInHoverCard } = hoverRes;
-                prefetchedProfile = hoverRes.prefetchedProfile || null;
-
-                if (prefetchedProfile?.status === 'rate_limited') {
-                    rateLimitDetected = true;
-                    break;
-                }
-
-                if (isVerifiedInHoverCard) {
-                    isVerified = true;
-                }
-
-                if (activeFilters.affiliateProtection && isAffiliatedInHoverCard) {
+            if (activeFilters.unfollowAll) {
+                shouldUnfollow = true;
+                actionCategory = 'unfollowAll';
+                actionReason = 'Unfollow All mode (unfollowing everyone)';
+            } else {
+                // =====================================================
+                // STEP 1: MASTER SAFETY PROTECTIONS (Never unfollow)
+                // =====================================================
+                if (isGoldVerified) {
+                    skipReason = 'Gold verified organization (Protected)';
+                } else if (activeFilters.affiliateProtection && hasAffiliateBadge(cell, handle)) {
                     skipReason = 'Affiliate badge account (Protected)';
-                } else if (followers === null) {
-                    // Fail-safe: never unfollow if follower count couldn't be verified while protection is ON
-                    skipReason = 'Follower count unreadable (Safe skip)';
-                } else if (isProtectedByFollowerRange(followers, activeFilters.minFollowers, activeFilters.maxFollowers)) {
-                    skipReason = `Protected by follower range (${followers.toLocaleString()} followers)`;
+                } else if (activeFilters.protectionEnabled) {
+                    sendStatus(handle ? `Checking followers @${handle}...` : 'Checking followers...');
+                    const hoverRes = await getFollowerCount(cell, handle, activeFilters.inactive);
+                    if (!isRunning) break;
+
+                    const { count: followers, isVerifiedInHoverCard, isAffiliatedInHoverCard } = hoverRes;
+                    prefetchedProfile = hoverRes.prefetchedProfile || null;
+
+                    if (prefetchedProfile?.status === 'rate_limited') {
+                        rateLimitDetected = true;
+                        break;
+                    }
+
+                    if (isVerifiedInHoverCard) {
+                        isVerified = true;
+                    }
+
+                    if (activeFilters.affiliateProtection && isAffiliatedInHoverCard) {
+                        skipReason = 'Affiliate badge account (Protected)';
+                    } else if (followers === null) {
+                        // Fail-safe: never unfollow if follower count couldn't be verified while protection is ON
+                        skipReason = 'Follower count unreadable (Safe skip)';
+                    } else if (isProtectedByFollowerRange(followers, activeFilters.minFollowers, activeFilters.maxFollowers)) {
+                        skipReason = `Protected by follower range (${followers.toLocaleString()} followers)`;
+                    }
                 }
-            }
 
-            // =====================================================
-            // STEP 2: UNFOLLOW TARGET FILTERS (OR logic)
-            // =====================================================
-            if (!skipReason) {
-                if (activeFilters.nonMutual && !isMutual) {
-                    shouldUnfollow = true;
-                    actionCategory = 'nonMutual';
-                    actionReason = 'Non-mutual account (does not follow back)';
-                } else if (activeFilters.unverified && !isVerified) {
-                    shouldUnfollow = true;
-                    actionCategory = 'unverified';
-                    actionReason = isMutual ? 'Unverified mutual account' : 'Unverified account';
-                } else if (activeFilters.inactive) {
-                    // Only runs background-tab check when Inactive filter is ON
-                    // and the account wasn't already targeted or protected.
-                    if (!handle) {
-                        skipReason = 'Handle not found for inactivity check';
-                    } else {
-                        let res = prefetchedProfile;
-                        if (!res) {
-                            sendStatus(`Checking @${handle} activity...`);
-                            try {
-                                res = await chrome.runtime.sendMessage({
-                                    action: 'checkInactiveUser',
-                                    handle,
-                                    baseOrigin: window.location.origin
-                                });
-                            } catch (err) {
-                                res = { status: 'error', reason: err?.message || 'Background check failed' };
+                // =====================================================
+                // STEP 2: UNFOLLOW TARGET FILTERS (OR logic)
+                // =====================================================
+                if (!skipReason) {
+                    if (activeFilters.nonMutual && !isMutual) {
+                        shouldUnfollow = true;
+                        actionCategory = 'nonMutual';
+                        actionReason = 'Non-mutual account (does not follow back)';
+                    } else if (activeFilters.unverified && !isVerified) {
+                        shouldUnfollow = true;
+                        actionCategory = 'unverified';
+                        actionReason = isMutual ? 'Unverified mutual account' : 'Unverified account';
+                    } else if (activeFilters.inactive) {
+                        // Only runs background-tab check when Inactive filter is ON
+                        // and the account wasn't already targeted or protected.
+                        if (!handle) {
+                            skipReason = 'Handle not found for inactivity check';
+                        } else {
+                            let res = prefetchedProfile;
+                            if (!res) {
+                                sendStatus(`Checking @${handle} activity...`);
+                                try {
+                                    res = await chrome.runtime.sendMessage({
+                                        action: 'checkInactiveUser',
+                                        handle,
+                                        baseOrigin: window.location.origin
+                                    });
+                                } catch (err) {
+                                    res = { status: 'error', reason: err?.message || 'Background check failed' };
+                                }
+                                await sleep(Math.floor(Math.random() * 600) + 600);
                             }
-                            await sleep(Math.floor(Math.random() * 600) + 600);
-                        }
 
-                        if (!isRunning || res?.status === 'aborted') break;
+                            if (!isRunning || res?.status === 'aborted') break;
 
-                        if (res?.status === 'rate_limited') {
-                            rateLimitDetected = true;
-                            break;
-                        } else if (res?.status === 'ok') {
-                            if (res.zeroPosts) {
-                                shouldUnfollow = true;
-                                actionCategory = 'inactive';
-                                actionReason = `Inactive / Bot account (0 posts or replies) [@${handle}]`;
-                            } else if (res.lastActivityIso) {
-                                const lastMs = Date.parse(res.lastActivityIso);
-                                const daysInactive = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
-
-                                if (daysInactive >= activeFilters.inactiveDays) {
+                            if (res?.status === 'rate_limited') {
+                                rateLimitDetected = true;
+                                break;
+                            } else if (res?.status === 'ok') {
+                                if (res.zeroPosts) {
                                     shouldUnfollow = true;
                                     actionCategory = 'inactive';
-                                    actionReason = `Inactive for ${Math.floor(daysInactive)}d (>= ${activeFilters.inactiveDays}d) [@${handle}]`;
+                                    actionReason = `Inactive / Bot account (0 posts or replies) [@${handle}]`;
+                                } else if (res.lastActivityIso) {
+                                    const lastMs = Date.parse(res.lastActivityIso);
+                                    const daysInactive = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
+
+                                    if (daysInactive >= activeFilters.inactiveDays) {
+                                        shouldUnfollow = true;
+                                        actionCategory = 'inactive';
+                                        actionReason = `Inactive for ${Math.floor(daysInactive)}d (>= ${activeFilters.inactiveDays}d) [@${handle}]`;
+                                    } else {
+                                        skipReason = `Active (${Math.floor(daysInactive)}d ago) [@${handle}]`;
+                                    }
                                 } else {
-                                    skipReason = `Active (${Math.floor(daysInactive)}d ago) [@${handle}]`;
+                                    skipReason = `Activity unclear (Safe skip) [@${handle}]`;
                                 }
                             } else {
-                                skipReason = `Activity unclear (Safe skip) [@${handle}]`;
+                                skipReason = `${res?.reason || 'Activity check skipped'} [@${handle}]`;
                             }
-                        } else {
-                            skipReason = `${res?.reason || 'Activity check skipped'} [@${handle}]`;
                         }
+                    } else {
+                        skipReason = isMutual ? 'Mutual / Active filter did not match' : 'Did not match active filters';
                     }
-                } else {
-                    skipReason = isMutual ? 'Mutual / Active filter did not match' : 'Did not match active filters';
                 }
             }
 
@@ -613,7 +624,9 @@ async function startUnfollowing() {
                     Array.from(cell.querySelectorAll('[role="button"], button')).find((b) => b.textContent.trim() === 'Following');
 
                 if (followingBtn) {
-                    if (actionCategory === 'inactive') {
+                    if (actionCategory === 'unfollowAll') {
+                        cell.style.border = '2px solid #ec4899';
+                    } else if (actionCategory === 'inactive') {
                         cell.style.border = '2px solid #8b5cf6';
                     } else if (actionCategory === 'unverified') {
                         cell.style.border = '2px solid #f97316';

@@ -2,6 +2,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const startBtn = document.getElementById('start-btn');
     const stopBtn = document.getElementById('stop-btn');
 
+    const unfollowAllToggle = document.getElementById('unfollow-all-toggle');
+    const unfollowAllRow = document.getElementById('unfollow-all-row');
+    const nonMutualRow = document.getElementById('non-mutual-row');
+    const unverifiedRow = document.getElementById('unverified-row');
+    const inactiveGroup = document.getElementById('inactive-group');
+    const affiliateRow = document.getElementById('affiliate-row');
+    const protectionGroup = document.getElementById('protection-group');
+
     const nonMutualToggle = document.getElementById('non-mutual-toggle');
     const unverifiedToggle = document.getElementById('unverified-toggle');
     const inactiveToggle = document.getElementById('inactive-toggle');
@@ -23,13 +31,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let countdownInterval = null;
     const PRESET_VALUES = ['15', '20', '25', '30', '45', '60'];
-    const LAST_UPDATED_TEXT = 'Dec 02, 2026';
+    const LAST_UPDATED_TEXT = 'Dec 25, 2026';
 
     // Sync version from manifest.json
-    const manifestVersion = chrome.runtime.getManifest()?.version || '2.1';
+    const manifestVersion = chrome.runtime.getManifest()?.version || '2.2';
     if (footerMeta) footerMeta.textContent = `v${manifestVersion} • Last Updated: ${LAST_UPDATED_TEXT}`;
 
     const DEFAULT_FILTERS = {
+        unfollowAll: false,
         nonMutual: true,
         unverified: false,
         inactive: false,
@@ -41,9 +50,17 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     function syncSubPanels() {
-        inactiveConfig.classList.toggle('disabled-panel', !inactiveToggle.checked);
-        protectionConfig.classList.toggle('disabled-panel', !protectionToggle.checked);
-        protectionNote.classList.toggle('disabled-panel', !protectionToggle.checked);
+        const isAll = unfollowAllToggle.checked;
+        unfollowAllRow.classList.toggle('active-danger', isAll);
+        nonMutualRow.classList.toggle('disabled-panel', isAll);
+        unverifiedRow.classList.toggle('disabled-panel', isAll);
+        inactiveGroup.classList.toggle('disabled-panel', isAll);
+        affiliateRow.classList.toggle('disabled-panel', isAll);
+        protectionGroup.classList.toggle('disabled-panel', isAll);
+
+        inactiveConfig.classList.toggle('disabled-panel', isAll || !inactiveToggle.checked);
+        protectionConfig.classList.toggle('disabled-panel', isAll || !protectionToggle.checked);
+        protectionNote.classList.toggle('disabled-panel', isAll || !protectionToggle.checked);
     }
 
     function syncPresetFromDays(daysStr) {
@@ -62,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const maxRaw = maxFollowersInput.value.trim();
 
         return {
+            unfollowAll: unfollowAllToggle.checked,
             nonMutual: nonMutualToggle.checked,
             unverified: unverifiedToggle.checked,
             inactive: inactiveToggle.checked,
@@ -83,6 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chrome.storage.local.get(['isRunning', 'filters', 'unfollowedCount', 'resumeTime'], (result) => {
         const f = { ...DEFAULT_FILTERS, ...(result.filters || {}) };
 
+        unfollowAllToggle.checked = !!f.unfollowAll;
         nonMutualToggle.checked = !!f.nonMutual;
         unverifiedToggle.checked = !!f.unverified;
         inactiveToggle.checked = !!f.inactive;
@@ -111,6 +130,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function getRunningStatusText(filters) {
+        if (filters.unfollowAll) {
+            return 'Fast Running: Unfollow All';
+        }
         const active = [];
         if (filters.nonMutual) active.push('Non-Mutuals');
         if (filters.unverified) active.push('Unverified');
@@ -119,7 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Save preference on change
-    [nonMutualToggle, unverifiedToggle, inactiveToggle, affiliateToggle, protectionToggle].forEach((el) => {
+    [unfollowAllToggle, nonMutualToggle, unverifiedToggle, inactiveToggle, affiliateToggle, protectionToggle].forEach((el) => {
         el.addEventListener('change', () => {
             syncSubPanels();
             saveFilters();
@@ -254,13 +276,13 @@ document.addEventListener('DOMContentLoaded', () => {
     startBtn.addEventListener('click', async () => {
         const filters = saveFilters();
 
-        if (!filters.nonMutual && !filters.unverified && !filters.inactive) {
+        if (!filters.unfollowAll && !filters.nonMutual && !filters.unverified && !filters.inactive) {
             setIndicator('error');
             statusMsg.textContent = 'Enable at least one unfollow filter.';
             return;
         }
 
-        if (filters.protectionEnabled) {
+        if (!filters.unfollowAll && filters.protectionEnabled) {
             const hasMin = filters.minFollowers !== '';
             const hasMax = filters.maxFollowers !== '';
             if (!hasMin && !hasMax) {
@@ -337,6 +359,7 @@ document.addEventListener('DOMContentLoaded', () => {
         startBtn.disabled = isRunning;
         stopBtn.disabled = !isRunning;
 
+        unfollowAllToggle.disabled = isRunning;
         nonMutualToggle.disabled = isRunning;
         unverifiedToggle.disabled = isRunning;
         inactiveToggle.disabled = isRunning;

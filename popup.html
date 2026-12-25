@@ -34,8 +34,20 @@
         <div class="options-container">
             <div class="section-title">Unfollow Filters</div>
 
+            <!-- 0. Unfollow All -->
+            <label class="toggle-option unfollow-all-row" for="unfollow-all-toggle" id="unfollow-all-row">
+                <div class="option-text">
+                    <span class="toggle-label">Unfollow All</span>
+                    <span class="option-hint">Unfollow everyone (mutuals &amp; verified too)</span>
+                </div>
+                <div class="switch">
+                    <input type="checkbox" id="unfollow-all-toggle">
+                    <span class="slider danger-slider"></span>
+                </div>
+            </label>
+
             <!-- 1. Non-Mutuals -->
-            <label class="toggle-option" for="non-mutual-toggle">
+            <label class="toggle-option" for="non-mutual-toggle" id="non-mutual-row">
                 <div class="option-text">
                     <span class="toggle-label">Non-Mutuals</span>
                     <span class="option-hint">Accounts not following you back</span>
@@ -47,7 +59,7 @@
             </label>
 
             <!-- 2. Unverified Accounts -->
-            <label class="toggle-option" for="unverified-toggle">
+            <label class="toggle-option" for="unverified-toggle" id="unverified-row">
                 <div class="option-text">
                     <span class="toggle-label">Unverified Accounts</span>
                     <span class="option-hint">Unfollow even if mutual</span>
@@ -59,7 +71,7 @@
             </label>
 
             <!-- 3. Inactive Accounts -->
-            <div class="option-group">
+            <div class="option-group" id="inactive-group">
                 <label class="toggle-option" for="inactive-toggle">
                     <div class="option-text">
                         <span class="toggle-label">Inactive Accounts</span>
@@ -92,7 +104,7 @@
             <div class="section-title">Safety Protection</div>
 
             <!-- 4. Affiliate Badge Protection -->
-            <label class="toggle-option" for="affiliate-toggle">
+            <label class="toggle-option" for="affiliate-toggle" id="affiliate-row">
                 <div class="option-text">
                     <span class="toggle-label">Affiliate Badge</span>
                     <span class="option-hint">Never unfollow affiliated accounts</span>
@@ -104,7 +116,7 @@
             </label>
 
             <!-- 5. Follower Protection Range -->
-            <div class="option-group">
+            <div class="option-group" id="protection-group">
                 <label class="toggle-option" for="protection-toggle">
                     <div class="option-text">
                         <span class="toggle-label">Follower Protection</span>
@@ -145,7 +157,7 @@
 
         <footer class="footer-credits">
             <div class="footer-copy">&copy; 2026 All Rights Reserved by Pritom</div>
-            <div class="footer-meta" id="footer-meta">v2.1 &bull; Last Updated: Dec 02, 2026</div>
+            <div class="footer-meta" id="footer-meta">v2.2 &bull; Last Updated: Dec 25, 2026</div>
         </footer>
     </div>
     <script src="popup.js"></script>
